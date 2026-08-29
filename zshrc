@@ -146,8 +146,24 @@ fi
 # ENVIRONMENT VARIABLES
 export EZA_CONFIG_DIR="$HOME/.config/eza"
 
-# Source machine-local secrets (API keys, etc.) — never committed to dotfiles
-[ -f "$HOME/.secrets" ] && source "$HOME/.secrets"
+# Source machine-local secrets (API keys, etc.) — never committed to dotfiles.
+#
+# Accepts either shape: a single ~/.secrets file, or a ~/.secrets/ directory of
+# *.env fragments (one per service). The directory form is what this machine
+# uses, and the old bare `[ -f ]` test silently matched nothing there — every
+# key was simply absent from the shell, with no error to say so. `-f` on a
+# directory is false, and `&&` swallowed the result.
+if [ -f "$HOME/.secrets" ]; then
+  source "$HOME/.secrets"
+elif [ -d "$HOME/.secrets" ]; then
+  # (N) is zsh's null_glob qualifier: expand to nothing, not an error, when
+  # the directory holds no *.env yet. Non-.env files (*.pem and friends) are
+  # data, not shell, and are deliberately not sourced.
+  for _secret in "$HOME"/.secrets/*.env(N); do
+    source "$_secret"
+  done
+  unset _secret
+fi
 
 # ZSH PLUGINS but not from oh-my-zsh
 # ── Deferred startup ─────────────────────────────────────────────
@@ -302,3 +318,21 @@ alias n="nvim"
 
 # Proxies, work aliases and any network-specific setup live in
 # site/<name>/env.sh, sourced at the top of this file.
+
+# Claude Code model/effort defaults. All commented out: the CLI's own
+# /model and /effort settings persist across sessions, so these are only
+# needed to force a pin that survives outside the CLI's own config.
+# Refs: https://code.claude.com/docs/en/model-config + .../env-vars
+#
+# - ANTHROPIC_MODEL pins the main CLI session's model (the `[1m]` suffix
+#   selects the 1M-token context window).
+# - ANTHROPIC_DEFAULT_OPUS_MODEL pins what the `opus` alias resolves to.
+# - CLAUDE_CODE_SUBAGENT_MODEL forces that model on EVERY subagent,
+#   OVERRIDING per-invocation `model` params and agent-file frontmatter.
+#   Set to "inherit" to restore normal resolution.
+# - CLAUDE_CODE_EFFORT_LEVEL is the only way to persist `max` effort via
+#   the environment; it propagates to subagents.
+# export ANTHROPIC_MODEL="claude-opus-5[1m]"
+# export ANTHROPIC_DEFAULT_OPUS_MODEL="claude-opus-5[1m]"
+# export CLAUDE_CODE_SUBAGENT_MODEL="claude-opus-5[1m]"
+# export CLAUDE_CODE_EFFORT_LEVEL="max"
