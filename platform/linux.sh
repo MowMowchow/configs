@@ -6,7 +6,7 @@
 #
 # Known differences across that range, all handled below:
 #   24.04  no `fastfetch` in the archive (apt has it from 25.04) -> upstream .deb
-#   26.04  enforces PEP 668, so `pip3 --user` is blocked    -> pipx throughout
+#   both   PEP 668 blocks `pip3 --user` (24.04 and newer)   -> pipx throughout
 #   both   apt's neovim/kitty/node are too old              -> see the table
 #
 # Most of this file is not architecture — it is version archaeology. Ubuntu's
@@ -33,13 +33,24 @@ APT_PACKAGES=(
   golang-go luarocks
   zsh-syntax-highlighting
   fonts-jetbrains-mono
-  # kitty from apt is too old for auto-switching, but the package still
-  # provides the .desktop entry and mime associations; the tarball below
-  # overrides the binary via PATH precedence.
+  # kitty from apt is too old for auto-switching (0.32.2 on noble; the
+  # *-theme.auto.conf convention needs >= 0.36 and `geninclude` >= 0.35), but
+  # the package still provides mime associations and the hicolor icon. The
+  # tarball below overrides the binary — NOT via PATH, which only ever
+  # governed shells: GNOME launches from the .desktop entry with the systemd
+  # user PATH, where ~/.local/bin does not appear. _install_kitty_desktop_entry
+  # writes a user-level entry with an absolute Exec, which is what actually
+  # decides which binary a GUI launch gets.
   kitty
   # gsettings + schemas: theme-manager's Linux appearance backend shells out
   # to them, and neither is guaranteed inside a container.
   libglib2.0-bin gsettings-desktop-schemas
+  # Clipboard. tmux.conf picks its copy-command by probing for these, and with
+  # neither present it silently falls through to a copy that goes nowhere —
+  # nothing errors, the selection just never arrives. wl-clipboard is the
+  # native path on Wayland (the default session on 24.04); xclip covers Xorg
+  # and is what tmux falls back to under XWayland.
+  wl-clipboard xclip
 )
 
 # Not in apt, or apt's version is too old.
@@ -49,6 +60,34 @@ PIPX_PACKAGES=(sqlfluff black isort)
 KITTY_VERSION="${KITTY_VERSION:-0.46.2}"
 SAPLING_VERSION="${SAPLING_VERSION:-0.2.20260317-201835+0234c21f}"
 XREMAP_VERSION="${XREMAP_VERSION:-0.15.5}"
+
+# UUID of the companion GNOME Shell extension, and where `gnome-extensions
+# install` puts it. The gnome build of xremap is useless without this: it is
+# what answers "which window has focus" over D-Bus (com.k0kubun.Xremap at
+# /com/k0kubun/Xremap), because a Wayland compositor exposes no equivalent of
+# X11's WM_CLASS query to an ordinary client.
+XREMAP_EXT_UUID="xremap@k0kubun.com"
+XREMAP_EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$XREMAP_EXT_UUID"
+XREMAP_EXT_INSTALL_HINT="https://extensions.gnome.org/extension/5060/xremap/"
+
+# Which release asset to fetch. xremap ships one build per display server and
+# they are not interchangeable — see platform_install_keybinds for what the
+# wrong one does.
+_xremap_flavour() {
+  if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    echo gnome
+  else
+    echo x11
+  fi
+}
+
+# Checked on disk rather than via `gnome-extensions info`, which answers from
+# the running gnome-shell over D-Bus: a freshly installed extension is absent
+# there until the shell rescans, and on Wayland the shell cannot be restarted
+# without ending the session. Disk is the honest source of truth here.
+_xremap_gnome_ext_present() {
+  [ -f "$XREMAP_EXT_DIR/metadata.json" ]
+}
 FASTFETCH_VERSION="${FASTFETCH_VERSION:-2.66.0}"
 # Only used for the no-snap tarball fallback; the snap tracks stable itself.
 #
@@ -147,7 +186,12 @@ _apt_fallback_for() {
       pipx)
         # 24.04 has pipx, but if it is ever missing the python formatters
         # still need a home.
-        python3 -m pip install --user pipx >/dev/null 2>&1 \
+        # --break-system-packages is required from 24.04 on: PEP 668 marks
+        # the interpreter externally-managed (/usr/lib/python3.12/EXTERNALLY-
+        # MANAGED) and pip refuses outright without it. --user still keeps
+        # this out of /usr/lib/python3/dist-packages, so nothing system-wide
+        # is actually broken. Not normally reached: noble does ship pipx.
+        python3 -m pip install --user --break-system-packages pipx >/dev/null 2>&1 \
           && ok "pipx (pip --user fallback)" \
           || warn "  pipx unavailable — black/isort/sqlfluff will be skipped"
         ;;
@@ -282,6 +326,7 @@ _install_kitty() {
   [ -x "$dir/bin/kitty" ] && have="$("$dir/bin/kitty" --version 2>/dev/null | awk '{print $2}')"
   if [ "$have" = "$KITTY_VERSION" ]; then
     ok "kitty $KITTY_VERSION (tarball)"
+    _install_kitty_desktop_entry
     return
   fi
   # Upstream publishes x86_64 and arm64 builds under different suffixes.
@@ -296,11 +341,55 @@ _install_kitty() {
       && mkdir -p "$dir" && tar -xJf "$tmp/k.txz" -C "$dir"; then
     ln -sf "$dir/bin/kitty"  "$LOCAL_BIN/kitty"
     ln -sf "$dir/bin/kitten" "$LOCAL_BIN/kitten"
-    ok "kitty $KITTY_VERSION -> $LOCAL_BIN (overrides apt via PATH order)"
+    ok "kitty $KITTY_VERSION -> $LOCAL_BIN (shells) + desktop entry (GUI)"
+    _install_kitty_desktop_entry
   else
     warn "kitty tarball failed — apt 0.32.2 remains; auto-switching unavailable"
   fi
   rm -rf "$tmp"
+}
+
+# The $LOCAL_BIN symlinks above only fix *shells*. GNOME launches apps from
+# /usr/share/applications using the systemd user PATH, which does not contain
+# ~/.local/bin — that is added by zshrc, and an interactive shell rc is never
+# sourced for a graphical session. So /usr/share/applications/kitty.desktop's
+# bare `Exec=kitty` resolves to apt's /usr/bin/kitty on every GUI launch, no
+# matter what a terminal's PATH says.
+#
+# That is not cosmetic: 0.32.2 predates `geninclude` (0.35) and the
+# *-theme.auto.conf convention (0.36), so it silently ignores both and logs
+# only "Ignoring unknown config key: geninclude". The whole theme system, the
+# Linux keybindings and the font spec all quietly do nothing.
+#
+# Fix it where the launcher actually looks: a user-level entry, which XDG
+# precedence puts ahead of /usr/share, with Exec/TryExec/Icon written as
+# absolute paths so nothing depends on PATH at all. Icon must be absolute too
+# — `Icon=kitty` currently resolves only because the apt package supplies the
+# hicolor icon, so it would break the day that package is removed.
+_install_kitty_desktop_entry() {
+  local dir="$HOME/.local/kitty.app"
+  local src="$dir/share/applications"
+  local apps="$HOME/.local/share/applications"
+  local icon="$dir/share/icons/hicolor/256x256/apps/kitty.png"
+  local base out
+
+  [ -x "$dir/bin/kitty" ] || return 0
+  mkdir -p "$apps" || return 0
+
+  for base in kitty kitty-open; do
+    [ -r "$src/$base.desktop" ] || continue
+    out="$apps/$base.desktop"
+    sed -e "s|^TryExec=kitty\$|TryExec=$dir/bin/kitty|" \
+        -e "s|^Exec=kitty\$|Exec=$dir/bin/kitty|" \
+        -e "s|^Exec=kitty |Exec=$dir/bin/kitty |" \
+        -e "s|^Icon=kitty\$|Icon=$icon|" \
+        "$src/$base.desktop" > "$out" || continue
+  done
+
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$apps" >/dev/null 2>&1
+  fi
+  ok "  kitty desktop entry -> $dir/bin/kitty (GUI bypasses PATH)"
 }
 
 _install_node() {
@@ -363,7 +452,8 @@ _install_cargo_tools() {
   fi
 }
 
-# Ubuntu 26.04 enforces PEP 668, so `pip3 install --user` is blocked outright.
+# Ubuntu 24.04 and newer enforce PEP 668, so `pip3 install --user` is blocked
+# outright.
 _install_pipx_tools() {
   if ! need pipx; then
     warn "pipx not found — skipping: ${PIPX_PACKAGES[*]}"
@@ -443,25 +533,53 @@ platform_install_keybinds() {
   # The gnome build needs the companion Xremap GNOME Shell extension, which
   # cannot be installed non-interactively, so refuse rather than pretend.
   if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
-    warn "Wayland session — skipping xremap (the x11 build mis-scopes bindings here)"
-    echo "      To use it, log into an Xorg session, or install the GNOME build"
-    echo "      plus the Xremap GNOME Shell extension by hand:"
-    echo "      https://github.com/xremap/xremap#gnome-wayland"
-    return 0
+    # Skipping the install is not enough when a unit from a previous X11
+    # session is still enabled: it keeps starting, keeps reporting
+    # "application-client: X11 (supported: true)" because XWayland exports
+    # DISPLAY, and keeps failing to read WM_CLASS for every Wayland-native
+    # window. Tear it down rather than leaving it to misfire.
+    # The gnome build asks the Xremap GNOME Shell extension for the focused
+    # window over D-Bus, which is the only way to get WM_CLASS for a
+    # Wayland-native client. Without the extension it is no better than the
+    # x11 build, so the extension — not the session — is the real gate.
+    if ! _xremap_gnome_ext_present; then
+      if systemctl --user is-active --quiet xremap.service 2>/dev/null \
+         || systemctl --user is-enabled --quiet xremap.service 2>/dev/null; then
+        warn "Wayland session, no Xremap extension — disabling the stale unit"
+        echo "      Left running here it cannot scope the terminal layer, so"
+        echo "      Super+C sends SIGINT and Super+S sends XOFF in the terminal."
+        systemctl --user disable --now xremap.service >/dev/null 2>&1 \
+          && ok "  xremap.service stopped and disabled" \
+          || warn "  could not disable xremap.service — do it by hand"
+      else
+        warn "Wayland session — skipping xremap (needs the Xremap extension)"
+      fi
+      echo "      Install it, then re-run this stage:"
+      echo "      $XREMAP_EXT_INSTALL_HINT"
+      return 0
+    fi
+    ok "Xremap GNOME extension present — using the gnome build"
   fi
 
   local dir="$HOME/.local/xremap.app"
   local have=""
   [ -x "$dir/xremap" ] && have="$("$dir/xremap" --version 2>/dev/null | awk '{print $2}')"
-  if [ "$have" = "$XREMAP_VERSION" ]; then
-    ok "xremap $XREMAP_VERSION"
+  # `xremap --version` reports only the version, never which display-server
+  # build it is, so a version match alone would happily keep an x11 binary
+  # after an X11 -> Wayland switch. Stamp the flavour beside the binary and
+  # compare that too.
+  local want_flavour; want_flavour="$(_xremap_flavour)"
+  local have_flavour; have_flavour="$(cat "$dir/.flavour" 2>/dev/null || echo unknown)"
+  if [ "$have" = "$XREMAP_VERSION" ] && [ "$have_flavour" = "$want_flavour" ]; then
+    ok "xremap $XREMAP_VERSION ($want_flavour)"
   else
     local tmp; tmp="$(mktemp -d)"
-    if curl -fsSL "https://github.com/xremap/xremap/releases/download/v${XREMAP_VERSION}/xremap-linux-$(uname -m)-x11.zip" -o "$tmp/x.zip" \
+    if curl -fsSL "https://github.com/xremap/xremap/releases/download/v${XREMAP_VERSION}/xremap-linux-$(uname -m)-$(_xremap_flavour).zip" -o "$tmp/x.zip" \
         && mkdir -p "$dir" && unzip -o "$tmp/x.zip" -d "$dir" >/dev/null; then
       chmod +x "$dir/xremap"
+      printf '%s\n' "$want_flavour" > "$dir/.flavour"
       ln -sf "$dir/xremap" "$LOCAL_BIN/xremap"
-      ok "xremap $XREMAP_VERSION -> $LOCAL_BIN/xremap"
+      ok "xremap $XREMAP_VERSION ($(_xremap_flavour)) -> $LOCAL_BIN/xremap"
     else
       warn "xremap install failed — Super shortcuts unavailable"
       rm -rf "$tmp"; return 0
@@ -514,10 +632,31 @@ After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-# Wait for the GNOME session to import DISPLAY into the systemd user manager.
-# Without this, xremap can start before X accepts connections and silently
-# falls back to no-X11 mode, where application-scoped rules stop matching.
-ExecStartPre=/bin/sh -c 'until systemctl --user show-environment | grep -q "^DISPLAY="; do sleep 0.2; done'
+# Wait until window information is actually answerable, then start. xremap
+# probes this once at startup and silently falls back to "no window info" if
+# it is not ready — and in that mode every `application:`-scoped rule stops
+# matching, so the terminal layer vanishes and its bindings fall through to
+# the global block. It never retries and never logs a warning.
+#
+# The right readiness signal differs per session, so this probes for the one
+# that matters here rather than for DISPLAY, which on Wayland is exported by
+# XWayland long before (and independently of) anything that can answer:
+#   Wayland -> the Xremap GNOME Shell extension's D-Bus method
+#   X11     -> DISPLAY in the systemd user environment
+#
+# Bounded at ~60s. The original loop was unbounded, which on a session that
+# never satisfies it burns the full 90s unit start timeout and then churns
+# on Restart=on-failure for the rest of the login.
+ExecStartPre=/bin/sh -c 'n=0; while [ $n -lt 300 ]; do \
+  if systemctl --user show-environment | grep -q "^WAYLAND_DISPLAY="; then \
+    gdbus call --session --dest org.gnome.Shell \
+      --object-path /com/k0kubun/Xremap \
+      --method com.k0kubun.Xremap.ActiveWindow >/dev/null 2>&1 && exit 0; \
+  elif systemctl --user show-environment | grep -q "^DISPLAY="; then \
+    exit 0; \
+  fi; \
+  n=$((n+1)); sleep 0.2; \
+done; exit 1'
 ExecStart=%h/.local/bin/xremap --watch %h/.config/xremap/config.yml
 Restart=on-failure
 RestartSec=2
@@ -566,8 +705,31 @@ platform_service_running() {
   systemctl --user is-active --quiet theme-manager.service 2>/dev/null
 }
 
+# "Present" has to mean "correct for the session we are actually in", not
+# just "installed". The x11 build left enabled across an X11 -> Wayland switch
+# is the case this exists to catch: everything below was still true, the stage
+# reported satisfied on every run, and meanwhile the unit was live and
+# mis-scoping every binding (see platform_install_keybinds for why that is
+# actively worse than not running). Ubuntu 24.04 defaults to Wayland, so an
+# upgrade flips this silently on a machine that was fine the day before.
 platform_keybinds_present() {
+  # On Wayland without the extension the goal state is the opposite of the
+  # usual one: nothing installed and nothing running. Running the x11 build
+  # here is worse than not running at all (see platform_install_keybinds), so
+  # "satisfied" means the unit is stopped and disabled.
+  if { [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } \
+     && ! _xremap_gnome_ext_present; then
+    ! systemctl --user is-active --quiet xremap.service 2>/dev/null \
+      && ! systemctl --user is-enabled --quiet xremap.service 2>/dev/null
+    return
+  fi
+
+  # Otherwise the normal goal: installed, unit written, uinput reachable —
+  # and crucially the build must match the session. A version check alone
+  # would call an x11 binary satisfied on a Wayland session, which is the
+  # silent misconfiguration this whole stage exists to avoid.
   [ -x "$HOME/.local/xremap.app/xremap" ] \
+    && [ "$(cat "$HOME/.local/xremap.app/.flavour" 2>/dev/null)" = "$(_xremap_flavour)" ] \
     && [ -f "$SYSTEMD_USER_DIR/xremap.service" ] \
     && id -nG "$USER" | tr ' ' '\n' | grep -qx input
 }
