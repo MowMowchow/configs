@@ -72,11 +72,25 @@ pub fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Result<Output, S
 /// not include /opt/homebrew/bin, so a bare name would not resolve. Falls back
 /// to the bare name so the OS can still do a normal PATH lookup.
 pub fn resolve_bin(name: &str) -> String {
+    // ~/.local/bin first on Linux: the installer puts newer kitty/sapling
+    // shims there deliberately to override older system copies. This is
+    // probed separately rather than being an entry in `candidates` because
+    // it is the one path that is not a compile-time constant.
+    //
+    // Getting this wrong is the exact bug that made GNOME launch apt's
+    // kitty 0.32.2 instead of the 0.46.2 tarball: the comment claimed
+    // ~/.local/bin came first while the list below never mentioned it.
+    if !cfg!(target_os = "macos") {
+        if let Some(home) = dirs::home_dir() {
+            let p = home.join(".local/bin").join(name);
+            if p.is_file() {
+                return p.to_string_lossy().into_owned();
+            }
+        }
+    }
     let candidates: &[&str] = if cfg!(target_os = "macos") {
         &["/opt/homebrew/bin", "/usr/local/bin"]
     } else {
-        // ~/.local/bin first: the Linux installer puts newer kitty/sapling
-        // shims there deliberately to override older system copies.
         &["/usr/local/bin", "/usr/bin", "/snap/bin"]
     };
     for dir in candidates {

@@ -41,9 +41,10 @@ fn is_safe(path: &Path) -> Result<(), String> {
     }
     if md.mode() & 0o022 != 0 {
         return Err(format!(
-            "{} is group- or world-writable (mode {:o})",
+            "{} is group- or world-writable (mode {:o}); fix with: chmod go-w {}",
             path.display(),
-            md.mode() & 0o7777
+            md.mode() & 0o7777,
+            path.display()
         ));
     }
     Ok(())
@@ -186,6 +187,16 @@ mod tests {
     fn make_plugin(root: &Path, name: &str, api: &str) -> PathBuf {
         let dir = root.join("site").join(name);
         fs::create_dir_all(&dir).unwrap();
+        // Pin the mode rather than inheriting the umask: Debian/Ubuntu ship
+        // umask 002, which makes this 0775 and trips `is_safe`'s group-write
+        // check, failing four tests for a reason that has nothing to do with
+        // what they assert. macOS's 022 happens to pass, so this only ever
+        // broke on Linux.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         fs::write(dir.join("plugin.toml"), format!("api_version = {}\n", api)).unwrap();
         dir
     }
