@@ -14,6 +14,11 @@ delphi/secrets.toml
 github-copilot/
 gh/
 **/secrets*
+# ...but not the installer stage that manages ~/.secrets. The glob above
+# matched its filename, so the stage was registered by both platform
+# manifests while its own definition stayed untracked — every fresh clone
+# then reported `secrets BROKEN` with nothing to explain why.
+!platform/stages/secrets.sh
 **/*.secret
 **/.env
 
@@ -70,6 +75,27 @@ chromium/
 jxbrowser/
 menus/
 sapling/
+# Electron app state that appeared after the Ubuntu 24.04 upgrade. These are
+# caches, cookies, service-worker blobs and logs — ~1.2GB between them, and
+# not one byte of it is configuration.
+BraveSoftware/
+Code/
+Antigravity - Insiders/
+obsidian/
+
+# Go toolchain telemetry, enchant's generated spelling dictionaries, and
+# btop's log. Written by the tools, never edited by hand.
+go/
+enchant/
+btop/btop.log
+
+# GNOME display layout and the XDG default-terminal lists: per-machine by
+# definition (monitors.xml encodes this box's exact monitor serial numbers),
+# so syncing them between machines is actively wrong.
+monitors.xml
+monitors.xml~
+xdg-terminals.list
+*-xdg-terminals.list
 
 # ─────────────────────────────────────────────────────────────────
 # Site plugins — company/employer-specific code that must never be
