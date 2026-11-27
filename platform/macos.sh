@@ -135,4 +135,8 @@ stage formatters
 stage theme_manager
 stage service
 stage login_shell
-stage secrets
+# No tracked platform/stages/secrets.sh exists (README: secrets live in
+# ~/.secrets, never committed), so registering it unconditionally made every
+# run end "secrets BROKEN" / "some stages need attention" on a machine where
+# nothing is wrong. Register it only where a definition was actually loaded.
+if declare -f secrets_check >/dev/null; then stage secrets; fi

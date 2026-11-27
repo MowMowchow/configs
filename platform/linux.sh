@@ -599,4 +599,6 @@ stage theme_manager
 stage service
 stage keybinds
 stage login_shell
-stage secrets
+# Same as macos.sh: no tracked definition exists, so only register it where one
+# was loaded, rather than reporting BROKEN on every run.
+if declare -f secrets_check >/dev/null; then stage secrets; fi
