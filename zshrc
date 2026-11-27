@@ -12,7 +12,11 @@ unset _site_env
 
 # Safer sudo rm: --preserve-root=all refuses to recurse into / and
 # --one-file-system stops it crossing into other mounts.
-if [[ -o interactive ]]; then
+#
+# GNU coreutils only. macOS's BSD rm has no long options at all, so on a Mac
+# this wrapper turned every `sudo rm ...` into "rm: illegal option -- -" and
+# deleted nothing. Scoped to Linux, where the flags exist.
+if [[ -o interactive && "$OSTYPE" == linux* ]]; then
   sudo() {
     if [ "$1" = "rm" ]; then
       shift
