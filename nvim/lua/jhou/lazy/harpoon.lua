@@ -23,9 +23,21 @@ return {
         harpoon:setup({
             recency = {
                 select = function(list_item)
-                    if list_item then
-                        vim.cmd("edit " .. list_item.value)
+                    if not list_item then
+                        return
                     end
+                    -- Already in that file: nothing to do. `:edit` of the
+                    -- current file means "re-read it", which refuses with
+                    -- E37 whenever it has unsaved changes -- and the current
+                    -- file is the top entry, with the menu cursor on it, so a
+                    -- bare <CR> hit exactly that. (Values are expand('%:p')
+                    -- paths, recorded in extra.lua.)
+                    if vim.fn.expand("%:p") == list_item.value then
+                        return
+                    end
+                    -- Escaped: a raw path breaks on spaces (E172) and expands
+                    -- `%` / `#` to the current / alternate file.
+                    vim.cmd.edit(vim.fn.fnameescape(list_item.value))
                 end,
             },
         })

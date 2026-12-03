@@ -44,6 +44,7 @@ Leader key: `<Space>`
 | `<leader>wl` / `<leader>wr` | Navigate left/right windows |
 | `<leader>wo` | Close other windows |
 | `<leader>wc` | Close current window |
+| `<leader>mr` | Toggle markdown rendering (render-markdown.nvim; markdown buffers only) |
 
 ## LSP Configuration
 

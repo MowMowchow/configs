@@ -1,7 +1,12 @@
 return {
 	"nvim-telescope/telescope.nvim",
 
-	tag = "0.1.8",
+	-- 0.2+ only. 0.1.x calls nvim-treesitter's master-branch API
+	-- (nvim-treesitter.configs, parsers.ft_to_lang), which the main branch
+	-- treesitter.lua uses no longer has, so every file preview threw an error
+	-- as soon as the preview pane was wide enough to show. 0.2 uses core
+	-- vim.treesitter and needs nvim >= 0.10.4.
+	tag = "v0.2.2",
 
 	-- Deferred: nothing here is needed until you actually open a picker.
 	-- lazy.nvim installs stub mappings for `keys` and loads the plugin on first
