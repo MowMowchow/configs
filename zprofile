@@ -64,3 +64,10 @@ if [ -s "$NVM_DIR/nvm.sh" ]; then
   done
   unset _nvm_cmd
 fi
+
+
+# User-local binaries (kitty, sapling, uv, agy, etc.)
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac

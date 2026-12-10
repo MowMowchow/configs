@@ -78,6 +78,7 @@ the stage says so and returns instead:
 | `org.gnome.shell.keybindings toggle-message-tray` | `['<Super>v', '<Super>m']` | `[]` | Free Super+V (xremap claims it for paste) |
 | `org.gnome.shell.keybindings toggle-application-view` | `['<Super>a']` | `[]` | Free Super+A |
 | `org.gnome.settings-daemon.plugins.media-keys screensaver` | `['<Super>l']` | `['<Control><Alt>l']` | Free Super+L |
+| `org.gnome.desktop.wm.preferences mouse-button-modifier` | `'<Super>'` | `'<Alt>'` | Free Super+click (window drag moves to Alt+click so Super+click opens links in kitty) |
 
 These are defence-in-depth: xremap intercepts at the input layer before GNOME
 sees anything, so even if `screensaver` were left on `<Super>l`, xremap's
@@ -177,6 +178,7 @@ gsettings reset org.gnome.shell.keybindings toggle-overview
 gsettings reset org.gnome.shell.keybindings toggle-message-tray
 gsettings reset org.gnome.shell.keybindings toggle-application-view
 gsettings reset org.gnome.settings-daemon.plugins.media-keys screensaver
+gsettings reset org.gnome.desktop.wm.preferences mouse-button-modifier
 ```
 
 To remove xremap, the udev rule, and your input-group membership:

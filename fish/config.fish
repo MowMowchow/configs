@@ -6,3 +6,8 @@ if test -f /Users/jhou/anaconda3/bin/conda
 end
 # <<< conda initialize <<<
 
+
+
+if test -d "$HOME/.local/bin"
+    fish_add_path "$HOME/.local/bin"
+end

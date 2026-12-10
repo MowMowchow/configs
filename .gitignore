@@ -135,3 +135,10 @@ iterm2/
 # Machine-local marker written by a site plugin to silence a host-specific
 # shell-rc validator. Not configuration.
 skip-rc-validation
+
+# Machine-local app state & credentials (never configuration).
+antigravity/
+eog/
+sysnooper/
+thedeep/
+tiling-assistant/

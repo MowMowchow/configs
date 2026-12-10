@@ -45,11 +45,8 @@ APT_PACKAGES=(
   # gsettings + schemas: theme-manager's Linux appearance backend shells out
   # to them, and neither is guaranteed inside a container.
   libglib2.0-bin gsettings-desktop-schemas
-  # Clipboard. tmux.conf picks its copy-command by probing for these, and with
-  # neither present it silently falls through to a copy that goes nowhere —
-  # nothing errors, the selection just never arrives. wl-clipboard is the
-  # native path on Wayland (the default session on 24.04); xclip covers Xorg
-  # and is what tmux falls back to under XWayland.
+  # Clipboard CLI tools for local Wayland/X11 scripts and editors (tmux itself
+  # uses OSC 52 so copying works both locally and over SSH).
   wl-clipboard xclip
 )
 
@@ -618,7 +615,10 @@ platform_install_keybinds() {
         gsettings set org.gnome.shell.keybindings toggle-message-tray "[]" 2>/dev/null || true
         gsettings set org.gnome.shell.keybindings toggle-application-view "[]" 2>/dev/null || true
         gsettings set org.gnome.settings-daemon.plugins.media-keys screensaver "['<Control><Alt>l']" 2>/dev/null || true
-        ok "GNOME shortcuts rebound (lock screen is now Ctrl+Alt+L)"
+        # Free Super+LeftClick from Mutter's window-drag grab so Super+click
+        # reaches kitty (open links) and browsers, keeping Alt+drag for moving windows.
+        gsettings set org.gnome.desktop.wm.preferences mouse-button-modifier '<Alt>' 2>/dev/null || true
+        ok "GNOME shortcuts rebound (lock screen is now Ctrl+Alt+L, window drag is Alt)"
       fi
       ;;
     *) warn "not GNOME — skipped desktop shortcut rebinds" ;;
