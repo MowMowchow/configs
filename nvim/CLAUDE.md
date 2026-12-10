@@ -15,7 +15,8 @@ lua/jhou/
   env.lua                   # Site-plugin discovery (~/.config/site/*/nvim/init.lua)
   remap.lua                 # Core key mappings (leader = space)
   settings.lua              # Editor settings, SSH OSC 52 clipboard, theme socket
-  extra.lua                 # Autocommands (yank highlight, auto-reload, theme, recency)
+  extra.lua                 # Autocommands (yank highlight, theme, recency)
+  live_reload.lua           # Native libuv parent-dir watcher for live external reloads
   recency.lua               # Monotonic in-memory MRU tracker for Harpoon recency list
   lazy_init.lua             # lazy.nvim bootstrap and setup
   lazy/                     # Plugin specs (auto-loaded by lazy.nvim)
@@ -34,6 +35,7 @@ Leader key: `<Space>`
 | `<leader>sr` | LSP rename symbol |
 | `<leader>fm` | Format buffer (`conform.nvim`) |
 | `<leader>di` | Show diagnostics float |
+| `<leader>dr` | Diff current buffer against on-disk file (`:DiffDisk`) |
 | `<leader>pd` | Peek definition (`Lspsaga peek_definition`) |
 | `<leader>ptd` | Peek type definition (`Lspsaga peek_type_definition`) |
 | `<leader>gd` | Go to definition (`Lspsaga goto_definition`) |
