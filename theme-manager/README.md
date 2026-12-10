@@ -134,7 +134,7 @@ Logs: `/tmp/theme-manager.err`
 
 - `settings.lua` starts a server socket at `/tmp/nvim-theme-{pid}.sock`
 - `extra.lua` reads `config.toml` on startup and applies the correct colorscheme
-- Theme plugins (`gruvbox.lua`, `gruvbox_material.lua`, `catpuccin.lua`) are `lazy = true` — loaded on-demand by the `:colorscheme` command
+- Theme plugins (`gruvbox.lua`, `gruvbox_material.lua`, `catppuccin.lua`) are `lazy = true` — loaded on-demand by the `:colorscheme` command
 
 ## Tmux integration
 

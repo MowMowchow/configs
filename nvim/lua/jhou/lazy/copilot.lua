@@ -1,20 +1,16 @@
 -- AI completions — dual-mode
--- Devserver/OD: Metamate (configured in meta.lua).
--- Local Mac: disabled (uncomment copilot below if desired).
+-- When site-managed, the site plugin supplies its own completion provider.
+-- Otherwise: disabled by default (uncomment copilot below if desired).
 
-local site_managed = require("jhou.env").managed
-
-if site_managed then
+if require("jhou.env").managed then
   return {}
 end
 
--- Uncomment to enable GitHub Copilot on local Mac:
+-- Uncomment to enable GitHub Copilot:
 -- return {
 --   "github/copilot.vim",
 --   config = function()
---     vim.api.nvim_set_keymap(
---       'i', '<C-g>', 'copilot#Accept()', { expr = true, silent = true, noremap = false }
---     )
+--     vim.keymap.set("i", "<C-g>", 'copilot#Accept("")', { expr = true, replace_keycodes = false, silent = true })
 --   end,
 -- }
 
